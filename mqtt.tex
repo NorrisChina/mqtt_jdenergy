@@ -1,0 +1,212 @@
+\documentclass[11pt, a4paper]{article}
+
+% --- 1. Basic Packages ---
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage[T1]{fontenc}
+\usepackage{geometry}
+\geometry{a4paper, left=25mm, right=25mm, top=30mm, bottom=30mm}
+\usepackage{xcolor}
+\usepackage{amssymb}
+\usepackage[most]{tcolorbox}
+\usepackage{float}
+\usepackage{makecell}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{tabularx}
+\usepackage{capt-of}
+\usepackage{xltabular}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{setspace}
+\usepackage{listings}
+\usepackage[none]{hyphenat}
+\usepackage[hypertexnames=false]{hyperref}
+\usepackage{bookmark}
+\usepackage[acronym]{glossaries}
+\usepackage{fancyhdr}
+\usepackage{chngcntr}
+
+% --- 2. Font setup (Apple-like styling) ---
+\usepackage[default,defaultsans,scale=0.95]{opensans}
+\newcommand{\sffont}{\sffamily\fontseries{b}\selectfont}
+
+% --- 3. Color and JSON Style definitions ---
+\definecolor{appleText}{HTML}{1D1D1F}
+\definecolor{jsonKey}{HTML}{2A7BDE}
+\definecolor{jsonString}{HTML}{E67E22}
+
+\lstset{
+    basicstyle=\ttfamily\small\color{appleText},
+    breaklines=true,
+    frame=none,
+    backgroundcolor=\color{gray!5},
+    keywordstyle=\color{jsonKey},
+    stringstyle=\color{jsonString},
+    commentstyle=\color{gray},
+    showstringspaces=false
+}
+
+\setstretch{1.45}
+\setlength{\parskip}{0.8em}
+\setlength{\parindent}{0pt}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=appleText,
+    urlcolor=appleText,
+    pdftitle={Singularity Energy Array-level MQTT Protocol},
+    pdfauthor={Xi'an Singularity Energy Co., Ltd.}
+}
+
+% --- 4. Header/Footer Setup ---
+\setlength{\headheight}{11mm}
+\setlength{\headsep}{7mm}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[R]{\raisebox{1mm}{\includegraphics[height=8mm]{logo.png}}}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+% --- 5. Acronyms ---
+\makeglossaries
+\newacronym{pcs}{PCS}{power conversion system}
+\newacronym{bms}{BMS}{battery management system}
+\newacronym{soc}{SOC}{state of charge}
+\newacronym{soe}{SOE}{state of energy}
+
+\begin{document}
+\color{appleText}
+
+% ==========================================
+% Title Page
+% ==========================================
+\begin{titlepage}
+    \thispagestyle{empty}
+    \noindent\makebox[\textwidth][r]{\raisebox{18mm}[0pt][0pt]{\includegraphics[height=8mm]{logo.png}}}
+    \centering
+    \vspace*{2.0cm}
+    {\Huge\sffont Array-level MQTT Protocol}\\[0.5cm]
+    {\Huge\sffont Communication Standard V2.0.6}\\[2cm]
+
+    \includegraphics[width=10cm]{e-Block-418-Photo.png} \\[1.2cm]
+
+    \vspace{2.0cm}
+    {\large\sffont Xi'an Singularity Energy Technology Co., Ltd.}\\[0.5cm]
+    {\color{gray} Status: Released \quad | \quad Date: August 8, 2025}
+\end{titlepage}
+
+\newpage
+\pagenumbering{roman}
+\tableofcontents
+\newpage
+\pagenumbering{arabic}
+
+% ==========================================
+% Section 1: Preface
+% ==========================================
+\section{Preface}
+\subsection{Purpose and Scope}
+This document defines the MQTT communication interface for array-level integration into the \textbf{eMind 2.0} monitoring platform and secondary customer control systems[cite: 28]. It applies to all external systems utilizing MQTT for data exchange with Singularity Energy array controllers[cite: 30].
+
+\subsection{Terminology}
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{eLink:} The energy chain controller responsible for data aggregation, external communication, and power scheduling[cite: 40].
+    \item \textbf{eBlock:} The integrated energy storage unit containing \gls{pcs}, battery modules, and \gls{bms}[cite: 41].
+    \item \textbf{\gls{soc}:} State of Charge based on Amp-hour (Ah) integration[cite: 45].
+    \item \textbf{\gls{soe}:} State of Energy based on kilowatt-hour (kWh) remaining[cite: 46].
+\end{itemize}
+
+% ==========================================
+% Section 2: Data Model
+% ==========================================
+\section{Data Model}
+\subsection{Topic and Payload Definitions}
+The protocol utilizes a Topic + Payload structure for high-efficiency transmission[cite: 50]:
+\begin{itemize}
+    \item \textbf{Publish Topic:} \texttt{pub/eLinkUUID} (QoS 0) for real-time telemetry and signaling[cite: 50].
+    \item \textbf{Subscribe Topic:} \texttt{sub/eLinkUUID} (QoS 2) for control strategies and commands[cite: 50, 57].
+\end{itemize}
+
+\subsection{Energy Chain (eLink) Telemetry}
+Real-time summary data for the entire array, uploaded every \textbf{1 second}[cite: 63].
+
+\begin{lstlisting}[caption=eLink Telemetry Payload Example]
+{
+  "TimeStamp": "2026-03-26 10:00:00.000",
+  "Version": "V1.0.0",
+  "DataType": "eLinkTeleMeter",
+  "Data": {
+    "RunState": 3, 
+    "ActPower": 250.5, 
+    "SOC": 0.85,
+    "SOH": 0.98,
+    "DailyCharEnergy": 1200.5
+  }
+}
+\end{lstlisting}
+
+% ==========================================
+% Section 3: Electricity Meter Data
+% ==========================================
+\section{Electricity Meter Data}
+The system supports two reporting modes: \textbf{Virtual Metering} (aggregated) and \textbf{Physical Metering} (individual devices)[cite: 133].
+
+\subsection{Virtual Meter Types}
+\begin{tabularx}{\textwidth}{l X}
+\toprule
+\textbf{DataType} & \textbf{Description} \\
+\midrule
+\texttt{gcpInfo} & Grid Connection Point Meter [cite: 306] \\
+\texttt{gatewayInfo} & Gateway Meter (Top-level topology) [cite: 307] \\
+\texttt{photovolInfo} & Solar/PV Meter (Customized) [cite: 312] \\
+\bottomrule
+\end{tabularx}
+
+% ==========================================
+% Section 4: Maintenance and Component Data
+% ==========================================
+\section{eBlock and Component Data}
+\subsection{PCS Inverter Information}
+Detailed status of the Power Conversion System, organized by eBlock UUID[cite: 316].
+
+\begin{xltabular}{\textwidth}{>{\sffont}l X l}
+\caption{Key PCS Telemetry Points} \\
+\hline
+\textbf{Field} & \textbf{Meaning} & \textbf{Unit} \\
+\hline
+\endhead
+VoltDC & DC Bus Voltage & V [cite: 327] \\
+ActPower & Active Power output & kW [cite: 339] \\
+IGBTATemp & Phase A IGBT Temperature & $^\circ$C [cite: 345] \\
+DCContactorOn & DC Relay Status (1=Closed) & - [cite: 355] \\
+\hline
+\end{xltabular}
+
+\subsection{Strategy Control Feedback}
+When a control strategy is issued via the \texttt{sub/} topic, the device returns an ACK to confirm the format and execution status[cite: 527].
+
+\begin{lstlisting}[caption=Control ACK Format]
+{
+  "dataType": "controlACK",
+  "traceingNo": "serial12345",
+  "status": "success",
+  "reason": "" 
+}
+\end{lstlisting}
+
+% ==========================================
+% Appendix: Revision History
+% ==========================================
+\newpage
+\section*{Appendix: Protocol Revision Record}
+\addcontentsline{toc}{section}{Appendix: Protocol Revision Record}
+\begin{xltabular}{\textwidth}{|l|l|X|l|}
+\hline
+\textbf{Ver} & \textbf{Author} & \textbf{Main Content} & \textbf{Date} \\ \hline
+V2.0.4 & Liu Bing & Supported physical meter reporting [cite: 5] & 2024/04/08 \\ \hline
+V2.0.5 & Liu Bing & Added specific meter and eBlock data points [cite: 5] & 2024/05/22 \\ \hline
+V2.0.6 & Xue Yonghua & Added definitions for remote signaling points [cite: 5] & 2025/08/08 \\ \hline
+\end{xltabular}
+
+\end{document}

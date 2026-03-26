@@ -1,0 +1,15 @@
+# LaTeX temporary/build artifacts
+*.aux
+*.acn
+*.fdb_latexmk
+*.fls
+*.glo
+*.gls
+*.glg
+*.ist
+*.log
+*.toc
+*.out
+*.lof
+*.lot
+*.synctex.gz
