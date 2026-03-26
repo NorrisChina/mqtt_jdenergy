@@ -23,7 +23,6 @@
 \usepackage[none]{hyphenat}
 \usepackage[hypertexnames=false]{hyperref}
 \usepackage{bookmark}
-\usepackage[acronym]{glossaries}
 \usepackage{fancyhdr}
 \usepackage{chngcntr}
 
@@ -44,6 +43,7 @@
     keywordstyle=\color{jsonKey},
     stringstyle=\color{jsonString},
     commentstyle=\color{gray},
+    morecomment=[l]{//},
     showstringspaces=false
 }
 
@@ -55,8 +55,8 @@
     colorlinks=true,
     linkcolor=appleText,
     urlcolor=appleText,
-    pdftitle={Singularity Energy Array-level MQTT Protocol},
-    pdfauthor={Xi'an Singularity Energy Co., Ltd.}
+    pdftitle={Array-level MQTT Communication Protocol},
+    pdfauthor={Xi'an Singularity Energy Technology Co., Ltd.}
 }
 
 % --- 4. Header/Footer Setup ---
@@ -67,13 +67,6 @@
 \fancyhead[R]{\raisebox{1mm}{\includegraphics[height=8mm]{logo.png}}}
 \fancyfoot[C]{\thepage}
 \renewcommand{\headrulewidth}{0pt}
-
-% --- 5. Acronyms ---
-\makeglossaries
-\newacronym{pcs}{PCS}{power conversion system}
-\newacronym{bms}{BMS}{battery management system}
-\newacronym{soc}{SOC}{state of charge}
-\newacronym{soe}{SOE}{state of energy}
 
 \begin{document}
 \color{appleText}
@@ -89,7 +82,7 @@
     {\Huge\sffont Array-level MQTT Protocol}\\[0.5cm]
     {\Huge\sffont Communication Standard V2.0.6}\\[2cm]
 
-    \includegraphics[width=10cm]{e-Block-418-Photo.png} \\[1.2cm]
+    \includegraphics[width=8cm]{e-Block-418-Photo.png} \\[1.2cm]
 
     \vspace{2.0cm}
     {\large\sffont Xi'an Singularity Energy Technology Co., Ltd.}\\[0.5cm]
@@ -106,107 +99,591 @@
 % Section 1: Preface
 % ==========================================
 \section{Preface}
-\subsection{Purpose and Scope}
-This document defines the MQTT communication interface for array-level integration into the \textbf{eMind 2.0} monitoring platform and secondary customer control systems[cite: 28]. It applies to all external systems utilizing MQTT for data exchange with Singularity Energy array controllers[cite: 30].
+
+\subsection{Purpose}
+To support array-level integration with the \textbf{eMind 2.0} platform and customer secondary control systems, this document defines standardized external MQTT data interfaces and payload formats.
+
+\subsection{Scope}
+This protocol applies when external systems connect to Singularity Energy controllers through MQTT, including both eMind 2.0 and customer-side control systems.
+
+% \subsection{Referenced Documents}
+% \begin{itemize}[leftmargin=1.5em]
+%     \item BCS Debug Host 485 Protocol V1.4.8
+%     \item PCS Internal Communication Protocol V1.1.4
+%     \item eLink External Communication Protocol V1.0.4 (Draft)
+%     \item Singularity Energy Ethernet Data Communication Protocol V1.09
+%     \item PCS-2000 Internal Communication Protocol V1.0.2
+%     \item eBlock372 Product Communication Protocol V1.0.7
+%     \item Storage Cabinet Address Allocation Specification
+% \end{itemize}
 
 \subsection{Terminology}
 \begin{itemize}[leftmargin=1.5em]
-    \item \textbf{eLink:} The energy chain controller responsible for data aggregation, external communication, and power scheduling[cite: 40].
-    \item \textbf{eBlock:} The integrated energy storage unit containing \gls{pcs}, battery modules, and \gls{bms}[cite: 41].
-    \item \textbf{\gls{soc}:} State of Charge based on Amp-hour (Ah) integration[cite: 45].
-    \item \textbf{\gls{soe}:} State of Energy based on kilowatt-hour (kWh) remaining[cite: 46].
+    \item \textbf{eLink:} Energy-chain controller for data aggregation, external communication, internal power dispatch, demand control, and emergency protection.
+    \item \textbf{eBlock:} Energy storage block containing BCS, PCS, and BMU subsystems (e.g., 172S / 172P / 372 models).
+    \item \textbf{BCS:} Battery control subsystem for cabinet and cell management, charge/discharge control, and protection.
+    \item \textbf{PCS:} Power conversion system for AC/DC bidirectional conversion.
+    \item \textbf{BMS/BMU:} Battery management subsystem for PACK-level cell monitoring.
+    \item \textbf{SOC:} State of charge based on ampere-hour integration.
+    \item \textbf{SOE:} State of energy based on remaining kilowatt-hours.
+    \item \textbf{SOH:} State of health.
 \end{itemize}
 
 % ==========================================
 % Section 2: Data Model
 % ==========================================
 \section{Data Model}
-\subsection{Topic and Payload Definitions}
-The protocol utilizes a Topic + Payload structure for high-efficiency transmission[cite: 50]:
-\begin{itemize}
-    \item \textbf{Publish Topic:} \texttt{pub/eLinkUUID} (QoS 0) for real-time telemetry and signaling[cite: 50].
-    \item \textbf{Subscribe Topic:} \texttt{sub/eLinkUUID} (QoS 2) for control strategies and commands[cite: 50, 57].
+
+\subsection{Data Categories and Topic Rules}
+MQTT uses a Topic + Payload structure:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Publish Topic:} \texttt{pub/eLinkUUID}, QoS 0.
+    \item \textbf{Subscribe Topic:} \texttt{sub/eLinkUUID}, QoS 2.
 \end{itemize}
 
-\subsection{Energy Chain (eLink) Telemetry}
-Real-time summary data for the entire array, uploaded every \textbf{1 second}[cite: 63].
+\texttt{DataType} categories include eLink data, meter data, eBlock data, battery-cell data, control data, and optional non-standard extension data.
 
-\begin{lstlisting}[caption=eLink Telemetry Payload Example]
+\subsection{eLink Data}
+
+\subsubsection{eLink Telemetry (eLinkTeleMeter)}
+Description: array-level real-time measurement summary.
+Period: \textbf{1 second}
+
+\begin{lstlisting}[caption=eLink Telemetry Payload]
 {
-  "TimeStamp": "2026-03-26 10:00:00.000",
-  "Version": "V1.0.0",
-  "DataType": "eLinkTeleMeter",
-  "Data": {
-    "RunState": 3, 
-    "ActPower": 250.5, 
-    "SOC": 0.85,
-    "SOH": 0.98,
-    "DailyCharEnergy": 1200.5
+  "TimeStamp": "yyyy-mm-dd HH:MM:SS.mmm", // timestamp with milliseconds (yyyy-mm-dd HH:MM:SS.mmm)
+  "Version": "V1.0.0", // protocol version
+  "DataType": "eLinkTeleMeter", // payload type identifier
+  "Data": { // data object
+    "RunState": 3, // run state: 1=stop, 2=standby, 3=charging, 4=discharging
+    "EnergyCapability": 5000.0, // total array energy capacity (kWh)
+    "VoltAB": 400.1, // AB line voltage (V)
+    "VoltBC": 399.7, // BC line voltage (V)
+    "VoltCA": 401.2, // CA line voltage (V)
+    "CurrA": 320.0, // phase A current (A)
+    "CurrB": 318.6, // phase B current (A)
+    "CurrC": 321.5, // phase C current (A)
+    "ActPower": 250.5, // active power (kW)
+    "ReaPower": 16.2, // reactive power (kVar)
+    "AppPower": 251.0, // apparent power (kVA)
+    "PowerFact": 0.99, // power factor (-1~1)
+    "Freq": 50.00, // grid frequency (Hz)
+    "SOC": 0.85, // state of charge (0~1)
+    "SOE": 0.83, // state of energy (0~1)
+    "SOH": 0.98, // state of health (0~1)
+    "CharEnergyCapability": 3000.0, // chargeable energy capacity (kWh)
+    "DiscEnergyCapability": 2900.0, // dischargeable energy capacity (kWh)
+    "BMSMaxChargePower": 1200.0, // BMS max charge power (kW)
+    "BMSMaxDischargePower": 1200.0, // BMS max discharge power (kW)
+    "PCSMaxCharPower": 1500.0, // PCS max charge power (kW)
+    "PCSMaxDiscPower": 1500.0, // PCS max discharge power (kW)
+    "DailyCharEnergy": 1200.5, // daily charged energy (kWh)
+    "DailyDiscEnergy": 1187.4, // daily discharged energy (kWh)
+    "TotalCharEnergy": 562340.2, // total charged energy (kWh)
+    "TotalDiscEnergy": 551880.7, // total discharged energy (kWh)
+    "ConsumeEnergy": 84.4, // self-consumption energy (kWh)
+    "CabineTemp": 31.2, // cabinet temperature (degC)
+    "SystemEfficiency": 0.965 // system efficiency (0~1)
   }
 }
 \end{lstlisting}
 
-% ==========================================
-% Section 3: Electricity Meter Data
-% ==========================================
-\section{Electricity Meter Data}
-The system supports two reporting modes: \textbf{Virtual Metering} (aggregated) and \textbf{Physical Metering} (individual devices)[cite: 133].
+\subsubsection{eLink Tele-Signal (eLinkTeleSignal)}
+Description: array-level state/alarm/connection digital points.
+Period: \textbf{1 second}
 
-\subsection{Virtual Meter Types}
-\begin{tabularx}{\textwidth}{l X}
-\toprule
-\textbf{DataType} & \textbf{Description} \\
-\midrule
-\texttt{gcpInfo} & Grid Connection Point Meter [cite: 306] \\
-\texttt{gatewayInfo} & Gateway Meter (Top-level topology) [cite: 307] \\
-\texttt{photovolInfo} & Solar/PV Meter (Customized) [cite: 312] \\
-\bottomrule
-\end{tabularx}
-
-% ==========================================
-% Section 4: Maintenance and Component Data
-% ==========================================
-\section{eBlock and Component Data}
-\subsection{PCS Inverter Information}
-Detailed status of the Power Conversion System, organized by eBlock UUID[cite: 316].
-
-\begin{xltabular}{\textwidth}{>{\sffont}l X l}
-\caption{Key PCS Telemetry Points} \\
-\hline
-\textbf{Field} & \textbf{Meaning} & \textbf{Unit} \\
-\hline
-\endhead
-VoltDC & DC Bus Voltage & V [cite: 327] \\
-ActPower & Active Power output & kW [cite: 339] \\
-IGBTATemp & Phase A IGBT Temperature & $^\circ$C [cite: 345] \\
-DCContactorOn & DC Relay Status (1=Closed) & - [cite: 355] \\
-\hline
-\end{xltabular}
-
-\subsection{Strategy Control Feedback}
-When a control strategy is issued via the \texttt{sub/} topic, the device returns an ACK to confirm the format and execution status[cite: 527].
-
-\begin{lstlisting}[caption=Control ACK Format]
+\begin{lstlisting}[caption=eLink Tele-Signal Payload]
 {
-  "dataType": "controlACK",
-  "traceingNo": "serial12345",
-  "status": "success",
-  "reason": "" 
+  "TimeStamp": "yyyy-mm-dd HH:MM:SS.mmm", // timestamp with milliseconds (yyyy-mm-dd HH:MM:SS.mmm)
+  "Version": "V1.0.0", // protocol version
+  "DataType": "eLinkTeleSignal", // payload type identifier
+  "Data": { // data object
+    "PowerOn": 1, // power status: 1=on, 0=off
+    "SystemRun": 1, // running status: 1=running, 0=stopped
+    "CtrlMode": 1, // control mode: 1=remote, 0=local
+    "SystemFault": 0, // fault status: 1=fault, 0=normal
+    "CharForbidden": 0, // charge inhibition: 1=forbidden, 0=normal
+    "DiscForbidden": 0, // discharge inhibition: 1=forbidden, 0=normal
+    "ACBreakerOn": 1, // main AC breaker: 1=closed, 0=open
+    "EmergStop": 0, // emergency stop: 1=pressed, 0=released
+    "FireProtection": 0, // fire protection status: 1=fault, 0=normal
+    "ConsumeMeterCommFault": 0, // consumption meter communication fault (reserved)
+    "ACLightning": 0, // AC lightning protection status (1=abnormal, 0=normal)
+    "eBlockState": [ // eBlock status array
+      {
+        "eBlockUUID": "eblock-001", // eBlock unique communication identifier
+        "ACBreaker": 1, // branch AC breaker: 1=closed, 0=open
+        "CommFault": 0, // communication fault: 1=fault, 0=normal
+        "Alarm": 0, // alarm flag: 1=alarm, 0=normal
+        "Fault": 0 // fault flag: 1=fault, 0=normal
+      }
+    ]
+  }
 }
 \end{lstlisting}
 
-% ==========================================
-% Appendix: Revision History
-% ==========================================
-\newpage
-\section*{Appendix: Protocol Revision Record}
-\addcontentsline{toc}{section}{Appendix: Protocol Revision Record}
-\begin{xltabular}{\textwidth}{|l|l|X|l|}
-\hline
-\textbf{Ver} & \textbf{Author} & \textbf{Main Content} & \textbf{Date} \\ \hline
-V2.0.4 & Liu Bing & Supported physical meter reporting [cite: 5] & 2024/04/08 \\ \hline
-V2.0.5 & Liu Bing & Added specific meter and eBlock data points [cite: 5] & 2024/05/22 \\ \hline
-V2.0.6 & Xue Yonghua & Added definitions for remote signaling points [cite: 5] & 2025/08/08 \\ \hline
-\end{xltabular}
+\subsection{Meter Data}
+Meter reporting supports two mutually exclusive modes at runtime:
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{Virtual meter mode}: aggregate by meter type.
+    \item \textbf{Physical meter mode}: report each meter independently.
+\end{itemize}
+
+\subsubsection{Virtual Meter Mode}
+
+\paragraph{Grid-Connection Meter (gcpInfo)}
+Period: \textbf{1 minute}
+
+\begin{lstlisting}[caption=Virtual Grid Meter Payload]
+{
+  "TimeStamp": "yyyy-mm-dd HH:MM:SS.mmm", // timestamp with milliseconds (yyyy-mm-dd HH:MM:SS.mmm)
+  "Version": "V1.0.0", // protocol version
+  "DataType": "gcpInfo", // payload type identifier
+  "Data": { // meter data object
+    "CommFault": 0, // communication fault status (1=fault, 0=normal)
+    "Uab": 400.1, // AB voltage (V)
+    "Ubc": 399.7, // BC voltage (V)
+    "Uca": 401.2, // CA voltage (V)
+    "Ia": 120.0, // phase A current (A)
+    "Ib": 119.2, // phase B current (A)
+    "Ic": 121.1, // phase C current (A)
+    "P": 88.3, // total active power (kW)
+    "Pa": 29.2, // phase A active power (kW)
+    "Pb": 29.1, // phase B active power (kW)
+    "Pc": 30.0, // phase C active power (kW)
+    "Q": 9.8, // total reactive power (kVar)
+    "Qa": 3.1, // phase A reactive power (kVar)
+    "Qb": 3.2, // phase B reactive power (kVar)
+    "Qc": 3.5, // phase C reactive power (kVar)
+    "PF": 0.994, // total power factor (-1~1)
+    "PFa": 0.992, // phase A power factor
+    "PFb": 0.995, // phase B power factor
+    "PFc": 0.996, // phase C power factor
+    "Freq": 50.00, // grid frequency (Hz)
+    "EPimp": 120450.2, // forward active energy (kWh)
+    "EPimpTip": 20200.1, // forward tip energy (kWh)
+    "EPimpPeak": 32000.3, // forward peak energy (kWh)
+    "EPimpFlat": 50000.6, // forward flat energy (kWh)
+    "EPimpValley": 18249.2, // forward valley energy (kWh)
+    "EPexp": 10330.9, // reverse active energy (kWh)
+    "EPexpTip": 1520.0, // reverse tip energy (kWh)
+    "EPexpPeak": 3100.3, // reverse peak energy (kWh)
+    "EPexpFlat": 4200.2, // reverse flat energy (kWh)
+    "EPexpValley": 1510.4 // reverse valley energy (kWh)
+  }
+}
+\end{lstlisting}
+
+\paragraph{Gateway Meter (gatewayInfo)}
+Period: \textbf{1 minute}
+
+\begin{lstlisting}[caption=Virtual Gateway Meter Payload]
+{
+  "TimeStamp": "yyyy-mm-dd HH:MM:SS.mmm", // timestamp with milliseconds (yyyy-mm-dd HH:MM:SS.mmm)
+  "Version": "V1.0.0", // protocol version
+  "DataType": "gatewayInfo", // payload type identifier
+  "Data": { // meter data object
+    "CommFault": 0, // communication fault status (1=fault, 0=normal)
+    "Uab": 400.0, // AB voltage (V)
+    "Ubc": 399.9, // BC voltage (V)
+    "Uca": 400.2, // CA voltage (V)
+    "Ia": 220.0, // phase A current (A)
+    "Ib": 219.0, // phase B current (A)
+    "Ic": 221.0, // phase C current (A)
+    "P": 162.0, // total active power (kW)
+    "Pa": 54.0, // phase A active power (kW)
+    "Pb": 53.8, // phase B active power (kW)
+    "Pc": 54.2, // phase C active power (kW)
+    "Q": 18.2, // total reactive power (kVar)
+    "Qa": 6.0, // phase A reactive power (kVar)
+    "Qb": 6.1, // phase B reactive power (kVar)
+    "Qc": 6.1, // phase C reactive power (kVar)
+    "PF": 0.993, // total power factor
+    "PFa": 0.992, // phase A power factor
+    "PFb": 0.994, // phase B power factor
+    "PFc": 0.994, // phase C power factor
+    "Freq": 50.00, // frequency (Hz)
+    "EPimp": 202330.5, // forward active energy (kWh)
+    "EPimpTip": 33000.0, // forward tip energy (kWh)
+    "EPimpPeak": 60000.1, // forward peak energy (kWh)
+    "EPimpFlat": 80000.2, // forward flat energy (kWh)
+    "EPimpValley": 29350.2, // forward valley energy (kWh)
+    "EPexp": 17820.0, // reverse active energy (kWh)
+    "EPexpTip": 2500.2, // reverse tip energy (kWh)
+    "EPexpPeak": 5100.1, // reverse peak energy (kWh)
+    "EPexpFlat": 7120.3, // reverse flat energy (kWh)
+    "EPexpValley": 3099.4 // reverse valley energy (kWh)
+  }
+}
+\end{lstlisting}
+
+\paragraph{Customized PV Meter (photovolInfo / PhotovolMeterInfo)}
+Period: \textbf{5 minutes}
+
+\begin{lstlisting}[caption=Virtual Customized Meter Payload]
+{
+  "TimeStamp": "yyyy-mm-dd HH:MM:SS.mmm", // timestamp with milliseconds (yyyy-mm-dd HH:MM:SS.mmm)
+  "Version": "V1.0.0", // protocol version
+  "DataType": "PhotovolMeterInfo", // payload type identifier
+  "Data": { // meter data object
+    "CommFault": 0, // communication fault status (1=fault, 0=normal)
+    "Uab": 400.4, // AB voltage (V)
+    "Ubc": 399.8, // BC voltage (V)
+    "Uca": 400.2, // CA voltage (V)
+    "Ia": 160.2, // phase A current (A)
+    "Ib": 159.8, // phase B current (A)
+    "Ic": 161.0, // phase C current (A)
+    "P": 110.5, // total active power (kW)
+    "Pa": 36.9, // phase A active power (kW)
+    "Pb": 36.7, // phase B active power (kW)
+    "Pc": 36.9, // phase C active power (kW)
+    "Q": 12.0, // total reactive power (kVar)
+    "Qa": 4.0, // phase A reactive power (kVar)
+    "Qb": 4.0, // phase B reactive power (kVar)
+    "Qc": 4.0, // phase C reactive power (kVar)
+    "PF": 0.994, // total power factor
+    "PFa": 0.993, // phase A power factor
+    "PFb": 0.995, // phase B power factor
+    "PFc": 0.994, // phase C power factor
+    "Freq": 50.00, // frequency (Hz)
+    "EPimp": 80310.6, // forward active energy (kWh)
+    "EPimpTip": 10010.1, // forward tip energy (kWh)
+    "EPimpPeak": 19000.2, // forward peak energy (kWh)
+    "EPimpFlat": 40000.0, // forward flat energy (kWh)
+    "EPimpValley": 11300.3, // forward valley energy (kWh)
+    "EPexp": 5200.4, // reverse active energy (kWh)
+    "EPexpTip": 600.4, // reverse tip energy (kWh)
+    "EPexpPeak": 1200.7, // reverse peak energy (kWh)
+    "EPexpFlat": 2400.1, // reverse flat energy (kWh)
+    "EPexpValley": 999.2 // reverse valley energy (kWh)
+  }
+}
+\end{lstlisting}
+
+\subsubsection{Physical Meter Mode}
+Period: \textbf{1 minute}
+
+\begin{lstlisting}[caption=Physical Meter Payload]
+{
+  "TimeStamp": "yyyy-mm-dd HH:MM:SS.mmm", // timestamp with milliseconds (yyyy-mm-dd HH:MM:SS.mmm)
+  "Version": "V1.0.0", // protocol version
+  "DataType": "xxx", // payload type identifier
+  "Data": { // meter data object
+    "DevID": 101, // meter unique device ID
+    "Uab": 400.0, // AB voltage (V)
+    "Ubc": 399.9, // BC voltage (V)
+    "Uca": 400.2, // CA voltage (V)
+    "Ia": 80.0, // phase A current (A)
+    "Ib": 79.5, // phase B current (A)
+    "Ic": 80.4, // phase C current (A)
+    "P": 55.2, // total active power (kW)
+    "Pa": 18.4, // phase A active power (kW)
+    "Pb": 18.3, // phase B active power (kW)
+    "Pc": 18.5, // phase C active power (kW)
+    "Q": 6.1, // total reactive power (kVar)
+    "Qa": 2.0, // phase A reactive power (kVar)
+    "Qb": 2.0, // phase B reactive power (kVar)
+    "Qc": 2.1, // phase C reactive power (kVar)
+    "PF": 0.994, // total power factor
+    "PFa": 0.993, // phase A power factor
+    "PFb": 0.995, // phase B power factor
+    "PFc": 0.995, // phase C power factor
+    "Freq": 50.00, // frequency (Hz)
+    "EPimp": 30020.5, // forward active energy (kWh)
+    "EPimpTip": 4500.0, // forward tip energy (kWh)
+    "EPimpPeak": 9000.0, // forward peak energy (kWh)
+    "EPimpFlat": 12000.0, // forward flat energy (kWh)
+    "EPimpValley": 4520.5, // forward valley energy (kWh)
+    "EPexp": 1500.2, // reverse active energy (kWh)
+    "EPexpTip": 210.0, // reverse tip energy (kWh)
+    "EPexpPeak": 310.1, // reverse peak energy (kWh)
+    "EPexpFlat": 690.0, // reverse flat energy (kWh)
+    "EPexpValley": 290.1, // reverse valley energy (kWh)
+    "EPimpMaxDemand": 320.5, // max forward active demand (kW)
+    "EPMaxDemandTime": "2023-10-07 10:25" // timestamp of max forward active demand
+  }
+}
+\end{lstlisting}
+
+\paragraph{DataType mapping}
+\begin{itemize}[leftmargin=1.5em]
+    \item \texttt{gcpInfo}: Grid-connection meter
+    \item \texttt{gatewayInfo}: Gateway meter
+    \item \texttt{aircondInfo}: Air-conditioner meter
+    \item \texttt{auxpwInfo}: Auxiliary power meter
+    \item \texttt{externInfo}: Independent-load meter
+    \item \texttt{loadInfo}: Load meter
+    \item \texttt{photovolInfo}: PV meter
+\end{itemize}
+
+Only gateway meter data reports \texttt{EPimpMaxDemand} and \texttt{EPMaxDemandTime}.
+
+\subsection{eBlock Data}
+
+\subsubsection{PCS Information (PCSInfo)}
+Description: PCS data grouped by \texttt{eBlockUUID}.
+Period: \textbf{5 seconds}
+
+\begin{lstlisting}[caption=PCSInfo Payload Skeleton]
+{
+  "TimeStamp": "yyyy-mm-dd HH:MM:SS.mmm", // timestamp with milliseconds (yyyy-mm-dd HH:MM:SS.mmm)
+  "Version": "V1.0.0", // protocol version
+  "DataType": "PCSInfo", // payload type identifier
+  "Data": { // PCS payload object
+    "Telemeter": [ // telemetry array
+      {
+        "eBlockUUID": "eblock-001", // eBlock unique communication identifier
+        "RunState": 3, // run state: 0=stop, 1=self-check, 2=standby, 3=grid-connected, 6=fault
+        "VoltDC": 820.5, // DC voltage (V)
+        "CurrDC": 305.2, // DC current (A)
+        "PowDC": 250.3, // DC power (kW)
+        "VoltAB": 400.1, // AB line voltage (V)
+        "VoltBC": 399.8, // BC line voltage (V)
+        "VoltCA": 400.2, // CA line voltage (V)
+        "VoltA": 230.1, // phase A voltage (V)
+        "VoltB": 229.7, // phase B voltage (V)
+        "VoltC": 230.3, // phase C voltage (V)
+        "CurrA": 360.0, // phase A current (A)
+        "CurrB": 358.8, // phase B current (A)
+        "CurrC": 361.2, // phase C current (A)
+        "ActPower": 248.7, // active power (kW)
+        "ReaPower": 15.6, // reactive power (kVar)
+        "AppPower": 249.2, // apparent power (kVA)
+        "PowerFact": 0.998, // power factor
+        "Freq": 50.00, // frequency (Hz)
+        "CabineTemp": 33.2, // cabinet temperature (degC)
+        "IGBTATemp": 54.1, // IGBT A temperature (C)
+        "IGBTBTemp": 53.9, // IGBT B temperature (C)
+        "IGBTCTemp": 54.3 // IGBT C temperature (C)
+      }
+    ],
+    "Telesignal": [ // telesignal array
+      {
+        "eBlockUUID": "eblock-001", // eBlock unique communication identifier
+        "StatePowerOn": 1, // power status: 1=on, 0=off
+        "DCContactorOn": 1, // DC contactor: 1=closed, 0=open
+        "ACContactorOn": 1, // AC contactor: 1=closed, 0=open
+        "GridVoltLowFault": 0, // grid under-voltage fault
+        "GridVoltHighFault": 0, // grid over-voltage fault
+        "GridFreqLowFault": 0, // grid under-frequency fault
+        "GridFreqHighFault": 0, // grid over-frequency fault
+        "IGBTAOverTemp": 0, // IGBT A over-temp fault
+        "IGBTBOverTemp": 0, // IGBT B over-temp fault
+        "IGBTCOverTemp": 0, // IGBT C over-temp fault
+        "TempIGBTUnbalance": 0, // IGBT temp unbalance fault
+        "IGBTOverTemp": 0, // converter over-temp fault
+        "IGBTLowTemp": 0, // converter low-temp fault
+        "ACLightning": 0, // AC lightning protection alarm
+        "DCVoltHigh": 0, // DC over-voltage fault
+        "DCVoltLow": 0, // DC under-voltage fault
+        "InptDCReverse": 0, // DC reverse polarity fault
+        "EnvTempLow": 0, // ambient low-temp fault
+        "EnvTempHigh": 0, // ambient high-temp fault
+        "PhaseToGndShort": 0, // phase-to-ground short fault
+        "PCSAlarm": 0, // PCS alarm: 1=alarm, 0=normal
+        "PCSFault": 0, // PCS fault: 1=fault, 0=normal
+        "DcRisoFault": 0 // insulation resistance anomaly: 1=fault, 0=normal
+      }
+    ]
+  }
+}
+\end{lstlisting}
+
+\subsubsection{eBlock Information (eBlockInfo)}
+Description: cabinet-level data for all eBlocks.
+Period: \textbf{5 seconds}
+
+\begin{lstlisting}[caption=eBlockInfo Payload Skeleton]
+{
+  "TimeStamp": "yyyy-mm-dd HH:MM:SS.mmm", // timestamp with milliseconds (yyyy-mm-dd HH:MM:SS.mmm)
+  "Version": "V1.0.0", // protocol version
+  "DataType": "eBlockInfo", // payload type identifier
+  "Data": { // eBlock payload object
+    "Telemeter": [ // telemetry array
+      {
+        "eBlockUUID": "eblock-001", // eBlock unique communication identifier
+        "SOC": 0.84, // SOC(0~1)
+        "SOH": 0.98, // state of health (0~1)
+        "SOE": 0.83, // state of energy (0~1)
+        "DCVolt": 815.0, // DC side voltage (V)
+        "DCCurr": 302.0, // DC side current (A)
+        "DCPower": 246.1, // DC side power (kW)
+        "CabineTemp": 30.5, // cabinet temperature (degC)
+        "CabineHumidity": 42.0, // cabinet humidity (%)
+        "CO_conc": 2, // CO concentration (ppm)
+        "AircondRunState": 1, // air-conditioner run state
+        "AircondEvaporatorTemp": 14.2, // evaporator temperature (C)
+        "AircondCondenserTemp": 38.5, // condenser temperature (C)
+        "BatteryVoltAvg": 3320.0, // average cell voltage (mV)
+        "BatteryTempAvg": 31.0, // average cell temperature (degC)
+        "BatteryVoltMax": 3380.0, // max cell voltage (mV)
+        "BVMAX_BMUID": 3, // max-voltage BMU id
+        "BVMAX_PosNum": 27, // max-voltage position
+        "BatteryVoltMin": 3260.0, // min cell voltage (mV)
+        "BVMIN_BMUID": 5, // min-voltage BMU id
+        "BVMIN_PosNum": 11, // min-voltage position
+        "BatteryTempMax": 36.0, // max cell temperature (C)
+        "BTMAX_BMUID": 2, // max-temp BMU id
+        "BTMAX_PosNum": 7, // max-temp position
+        "BatteryTempMin": 28.0, // min cell temperature (C)
+        "BTMIN_BMUID": 8, // min-temp BMU id
+        "BTMIN_PosNum": 12 // min-temp position
+      }
+    ],
+    "Telesignal": [ // telesignal array
+      {
+        "eBlockUUID": "eblock-001", // eBlock unique communication identifier
+        "BCSFaultSum": 0, // BCS fault summary (1=fault, 0=normal)
+        "PCSFaultSum": 0, // PCS fault summary (1=fault, 0=normal)
+        "BMUFaultSum": 0, // BMU fault summary (1=fault, 0=normal)
+        "BCSAlarmSum": 0, // BCS alarm summary
+        "PCSAlarmSum": 0, // PCS alarm summary
+        "BMUAlarmSum": 0, // BMU alarm summary
+        "SOCHigh": 0, // SOC high flag
+        "SOCLow": 0, // SOC low flag
+        "DCContactorFault": 0, // DC contactor fault
+        "AerosolRelease": 0, // aerosol release flag
+        "FireFault": 0, // fire fault flag
+        "CabineTempHigh": 0, // cabinet high-temp alarm
+        "CabineTempLow": 0, // cabinet low-temp alarm
+        "CabineHumidityHigh": 0, // cabinet high-humidity alarm
+        "PCSCommFault": 0, // PCS communication fault
+        "BMUCommFault": 0, // BMU communication fault
+        "OverCurrent": 0, // over-current fault
+        "OverVoltFault": 0, // over-voltage fault
+        "OverVoltAlarm": 0, // over-voltage alarm
+        "UnderVoltFault": 0, // under-voltage fault
+        "UnderVoltAlarm": 0, // under-voltage alarm
+        "VoltUnbalance": 0, // voltage unbalance
+        "OverTempFault": 0, // over-temperature fault
+        "OverTempAlarm": 0, // over-temperature alarm
+        "UnderTempFault": 0, // under-temperature fault
+        "UnderTempAlarm": 0, // under-temperature alarm
+        "TempUnbalance": 0, // temperature unbalance
+        "BatFull": 0, // battery full flag
+        "BatEmpty": 0, // battery empty flag
+        "EmergStop": 0, // emergency stop flag
+        "eBlockDoorOpen": 0, // door-open alarm
+        "eBlockChillerFault": 0, // chiller fault
+        "eBlockAircondFault": 0, // air-conditioner fault
+        "BatteryOverVolt": 0, // battery over-voltage
+        "BatteryUnderVolt": 0, // battery under-voltage
+        "BatteryOverTemp": 0, // battery over-temperature
+        "BatteryUnderTemp": 0, // battery under-temperature
+        "eBlockSmokeAlarm": 0 // eBlock smoke alarm (1=alarm, 0=normal)
+      }
+    ]
+  }
+}
+\end{lstlisting}
+
+\subsection{Battery-Cell Data (batteryInfo)}
+Description: cell voltage and temperature arrays, compatible with 172 and 372 models.
+Period: \textbf{15 seconds}
+
+\begin{lstlisting}[caption=Battery Cell Data Payload]
+{
+  "TimeStamp": "yyyy-mm-dd HH:MM:SS.mmm", // timestamp with milliseconds (yyyy-mm-dd HH:MM:SS.mmm)
+  "Version": "V1.0.0", // protocol version
+  "DataType": "batteryInfo", // payload type identifier
+  "Data": { // battery payload object
+    "Volt": [ // cell voltage array (mV)
+      {
+        "eBlockUUID": "eblock-001", // eBlock unique communication identifier
+        "list": [3321.0, 3318.0, 3325.0] // per-cell value list
+      }
+    ],
+    "Temp": [ // cell temperature array (degC)
+      {
+        "eBlockUUID": "eblock-001", // eBlock unique communication identifier
+        "list": [30.5, 31.0, 30.8] // per-cell value list
+      }
+    ]
+  }
+}
+\end{lstlisting}
+
+\subsection{Strategy Control}
+Description: operational power strategy data sent to \texttt{sub/eLinkUUID}. Strategy item count is not limited.
+
+\begin{lstlisting}[caption=Power Strategy Control Payload]
+{
+  "dataType": "powerStrategy", // payload type identifier
+  "data": { // strategy payload object
+    "version": "V1.0.0", // protocol version
+    "timestamp": "yyyy-mm-dd HH:MM:SS.mmm", // timestamp with milliseconds (yyyy-mm-dd HH:MM:SS.mmm)
+    "demand": "4000", // demand setpoint (kVA)
+    "traceing_no": "s283287772182323", // unique strategy trace ID
+    "elink_id": "eLink UUID", // target eLink UUID
+    "strategy": [ // strategy item array
+      {
+        "start_time": "08:00", // strategy start time (HH:MM)
+        "end_time": "10:00", // strategy end time (HH:MM)
+        "power": "200.5", // active power setpoint (kW)
+        "power_q": "16.2", // reactive power setpoint (kVar, optional)
+        "upper_limit": "100.0", // SOC upper limit (optional)
+        "lower_limit": "0.0", // SOC lower limit (optional)
+        "charge_en": "1" // allow charge at zero-power state (0/1)
+      }
+    ]
+  }
+}
+\end{lstlisting}
+
+After receiving a strategy, the device replies with ACK:
+
+\begin{lstlisting}[caption=Control ACK Payload]
+{
+  "timeStamp": "yyyy-mm-dd HH:MM:SS.mmm", // timestamp with milliseconds (yyyy-mm-dd HH:MM:SS.mmm)
+  "version": "V1.0.0", // protocol version
+  "dataType": "controlACK", // payload type identifier
+  "traceingNo": "serialno", // unique control trace ID
+  "status": "failed", // execution status: "success" or "failed"
+  "reason": "format error" // reason string when status=failed
+}
+\end{lstlisting}
+
+\subsection{Non-standard Extension Data (UnstdExtData)}
+Description: optional custom points beyond the standard model.
+Period: \textbf{60 seconds}
+
+\begin{lstlisting}[caption=Non-standard Extension Payload]
+{
+  "TimeStamp": "yyyy-mm-dd HH:MM:SS.mmm", // timestamp with milliseconds (yyyy-mm-dd HH:MM:SS.mmm)
+  "Version": "V1.0.0", // protocol version
+  "DataType": "UnstdExtData", // payload type identifier
+  "Data": { // extension data object
+    "PDemandMax": 500.0, // maximum active demand
+    "QDemandMax": 100.0 // maximum reactive demand
+  }
+}
+\end{lstlisting}
+
+% % ==========================================
+% % Appendix: Revision History
+% % ==========================================
+% \newpage
+% \section*{Appendix: Protocol Revision Record}
+% \addcontentsline{toc}{section}{Appendix: Protocol Revision Record}
+% \begin{xltabular}{\textwidth}{|l|l|X|l|}
+% \hline
+% \textbf{Ver} & \textbf{Author} & \textbf{Main Content} & \textbf{Date} \\ \hline
+% V1.0 & Liu Xiaoning & Created document & 2021/12/30 \\ \hline
+% V1.1 & Liu Xiaoning & Expanded device version coverage; migrated meter communication fault points & 2022/03/25 \\ \hline
+% V1.2 & Liu Xiaoning & Merged eBlock data by array; switched repeated data to arrays; added terminology; added remote E-stop; trimmed display points & 2022/03/29 \\ \hline
+% V1.3 & Liu Xiaoning & Unified single publish/subscribe topic model and category identification via payload field & 2022/03/30 \\ \hline
+% V1.4 & Liu Xiaoning & Fixed character issues; added direct power control mode; adjusted strategy settings & 2022/04/12 \\ \hline
+% V1.5 & Liu Xiaoning & Added control feedback structure for command validation & 2022/04/19 \\ \hline
+% V1.6 & Liu Xiaoning & Updated control section to align with current eMind strategy communication & 2022/08/06 \\ \hline
+% V1.7 & Liu Xiaoning & Kept camelCase naming outside data object while aligning strategy data payload with eMind format & 2022/08/12 \\ \hline
+% V1.8 & Liu Xiaoning & Moved strategy version field into data object & 2022/08/15 \\ \hline
+% V1.9 & Liu Xiaoning & Added customer meter protocol data and demo examples & 2023/04/06 \\ \hline
+% V2.0 & Liu Xiaoning & Optimized fault reporting; internal faults no longer externally exposed & 2023/04/17 \\ \hline
+% V2.0.1 & Liu Xiaoning & Optimized wording and formatting & 2023/05/05 \\ \hline
+% V2.0.2 & Wang Bingchao & Added non-standard extension data definition & 2023/05/11 \\ \hline
+% V2.0.4 & Liu Bing & Added support for physical meter reporting mode & 2024/04/08 \\ \hline
+% V2.0.5 & Liu Bing & Added additional meter and eBlock points & 2024/05/22 \\ \hline
+% V2.0.6 & Xue Yonghua & Added definitions for additional remote signal points & 2025/08/08 \\ \hline
+% \end{xltabular}
 
 \end{document}
